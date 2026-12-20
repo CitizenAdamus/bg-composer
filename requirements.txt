@@ -1,0 +1,4 @@
+rembg==2.0.55
+Pillow>=10.0.0
+streamlit>=1.40.0
+numpy

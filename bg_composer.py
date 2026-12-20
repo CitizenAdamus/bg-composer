@@ -51,30 +51,58 @@ def remove_background(image_bytes):
         st.error(f"Error removing background: {str(e)}")
         return None, None
 
-def composite_images(foreground: Image.Image, background: Image.Image, mode="center_fit"):
+def composite_images(foreground: Image.Image, background: Image.Image, mode="showroom_fit", scale_pct=65):
     """Composite transparent foreground onto background."""
     fg = foreground.convert("RGBA")
     bg = background.convert("RGBA")
 
     if mode == "match_fg":
+        # Resize background to match foreground size, then paste
         bg = bg.resize(fg.size, Image.LANCZOS)
         bg.paste(fg, (0, 0), fg)
         return bg.convert("RGB")
 
     elif mode == "center_fit":
+        # Scale background to cover the foreground area, center the subject
         fg_w, fg_h = fg.size
         bg_w, bg_h = bg.size
+
+        # Scale bg so it covers at least the fg dimensions
         scale = max(fg_w / bg_w, fg_h / bg_h)
         new_bg_w = int(bg_w * scale)
         new_bg_h = int(bg_h * scale)
         bg_resized = bg.resize((new_bg_w, new_bg_h), Image.LANCZOS)
+
+        # Center crop or pad if needed, then paste fg centered
         left = (new_bg_w - fg_w) // 2
         top = (new_bg_h - fg_h) // 2
         canvas = bg_resized.crop((left, top, left + fg_w, top + fg_h))
         canvas.paste(fg, (0, 0), fg)
         return canvas.convert("RGB")
 
-    else:  # stretch
+    elif mode == "showroom_fit":
+        # Use background as full canvas. Scale car by percentage of showroom width
+        # and place it near the bottom so it sits on the floor.
+        canvas = bg.copy()
+        bg_w, bg_h = canvas.size
+        fg_w, fg_h = fg.size
+
+        target_w = int(bg_w * (scale_pct / 100.0))
+        scale = target_w / fg_w
+        new_fg_w = target_w
+        new_fg_h = int(fg_h * scale)
+        fg_resized = fg.resize((new_fg_w, new_fg_h), Image.LANCZOS)
+
+        # Position: centered horizontally, near bottom with a small margin
+        x = (bg_w - new_fg_w) // 2
+        y = bg_h - new_fg_h - int(bg_h * 0.04)  # 4% margin from bottom
+        if y < 0:
+            y = 0
+
+        canvas.paste(fg_resized, (x, y), fg_resized)
+        return canvas.convert("RGB")
+
+    else:  # "stretch"
         bg = bg.resize(fg.size, Image.LANCZOS)
         bg.paste(fg, (0, 0), fg)
         return bg.convert("RGB")
@@ -113,6 +141,7 @@ if my_upload is not None:
             col2.subheader("Background Removed")
             col2.image(fixed, use_container_width=True)
 
+            # Background selection
             st.sidebar.header("Choose Background")
 
             library_bgs = get_library_backgrounds()
@@ -125,9 +154,20 @@ if my_upload is not None:
 
             composite_mode = st.sidebar.selectbox(
                 "Composite mode",
-                ["center_fit", "match_fg", "stretch"],
-                help="center_fit: scale bg to cover and center subject\nmatch_fg: stretch bg to exact subject size\nstretch: same as match_fg"
+                ["showroom_fit", "center_fit", "match_fg", "stretch"],
+                help="showroom_fit: scale car and place near bottom on showroom floor\ncenter_fit: scale bg to cover and center subject\nmatch_fg: stretch bg to exact subject size\nstretch: same as match_fg"
             )
+
+            scale_pct = 65
+            if composite_mode == "showroom_fit":
+                scale_pct = st.sidebar.slider(
+                    "Car size (% of showroom width)",
+                    min_value=40,
+                    max_value=90,
+                    value=65,
+                    step=1,
+                    help="How wide the car appears relative to the showroom"
+                )
 
             background_img = None
             if selected_bg_name != "-- Upload custom --" and selected_bg_name:
@@ -139,7 +179,7 @@ if my_upload is not None:
 
             if background_img is not None:
                 with st.spinner("Compositing..."):
-                    result = composite_images(fixed, background_img, mode=composite_mode)
+                    result = composite_images(fixed, background_img, mode=composite_mode, scale_pct=scale_pct)
 
                 col3.subheader("Final Result")
                 col3.image(result, use_container_width=True)
@@ -153,6 +193,7 @@ if my_upload is not None:
             else:
                 col3.info("Select or upload a background to see the composite.")
 
+            # Also allow download of transparent version
             st.sidebar.download_button(
                 "Download Transparent PNG",
                 convert_image(fixed, "PNG"),
@@ -163,5 +204,6 @@ else:
     st.info("Upload an image in the sidebar to get started.")
     st.write(f"Background library folder: `{BACKGROUNDS_DIR.absolute()}` — add images there to populate the library.")
 
+# Footer
 st.markdown("---")
 st.caption("Powered by rembg + Streamlit. Drop background images into the backgrounds/ folder.")

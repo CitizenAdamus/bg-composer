@@ -51,7 +51,7 @@ def remove_background(image_bytes):
         st.error(f"Error removing background: {str(e)}")
         return None, None
 
-def composite_images(foreground: Image.Image, background: Image.Image, mode="showroom_fit", scale_pct=65):
+def composite_images(foreground: Image.Image, background: Image.Image, mode="showroom_fit", scale_pct=65, offset_x=0, offset_y=0):
     """Composite transparent foreground onto background."""
     fg = foreground.convert("RGBA")
     bg = background.convert("RGBA")
@@ -93,11 +93,9 @@ def composite_images(foreground: Image.Image, background: Image.Image, mode="sho
         new_fg_h = int(fg_h * scale)
         fg_resized = fg.resize((new_fg_w, new_fg_h), Image.LANCZOS)
 
-        # Position: centered horizontally, near bottom with a small margin
-        x = (bg_w - new_fg_w) // 2
-        y = bg_h - new_fg_h - int(bg_h * 0.04)  # 4% margin from bottom
-        if y < 0:
-            y = 0
+        # Position: centered horizontally, near bottom with a small margin, plus user offsets
+        x = (bg_w - new_fg_w) // 2 + offset_x
+        y = bg_h - new_fg_h - int(bg_h * 0.04) + offset_y  # 4% margin from bottom
 
         canvas.paste(fg_resized, (x, y), fg_resized)
         return canvas.convert("RGB")
@@ -159,6 +157,8 @@ if my_upload is not None:
             )
 
             scale_pct = 65
+            offset_x = 0
+            offset_y = 0
             if composite_mode == "showroom_fit":
                 scale_pct = st.sidebar.slider(
                     "Car size (% of showroom width)",
@@ -167,6 +167,22 @@ if my_upload is not None:
                     value=65,
                     step=1,
                     help="How wide the car appears relative to the showroom"
+                )
+                offset_x = st.sidebar.slider(
+                    "Horizontal offset (px)",
+                    min_value=-400,
+                    max_value=400,
+                    value=0,
+                    step=1,
+                    help="Shift the car left (-) or right (+)"
+                )
+                offset_y = st.sidebar.slider(
+                    "Vertical offset (px)",
+                    min_value=-300,
+                    max_value=300,
+                    value=0,
+                    step=1,
+                    help="Shift the car up (-) or down (+)"
                 )
 
             background_img = None
@@ -179,7 +195,7 @@ if my_upload is not None:
 
             if background_img is not None:
                 with st.spinner("Compositing..."):
-                    result = composite_images(fixed, background_img, mode=composite_mode, scale_pct=scale_pct)
+                    result = composite_images(fixed, background_img, mode=composite_mode, scale_pct=scale_pct, offset_x=offset_x, offset_y=offset_y)
 
                 col3.subheader("Final Result")
                 col3.image(result, use_container_width=True)

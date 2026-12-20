@@ -46,7 +46,7 @@ def remove_background(image_bytes):
         image = Image.open(BytesIO(image_bytes)).convert("RGBA")
         resized = resize_image(image, MAX_IMAGE_SIZE)
         fixed = remove(resized)
-        return image, fixed
+        return resized, fixed  # return resized original so display scale matches
     except Exception as e:
         st.error(f"Error removing background: {str(e)}")
         return None, None
